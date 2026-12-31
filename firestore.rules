@@ -1,0 +1,155 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared Primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTimeKey(val) {
+      return val is string && val.size() == 5 && val.matches('^\\d{2}:\\d{2}$');
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'ownerId', 'firstName', 'lastName', 'lang', 'theme', 'fitnessLevel',
+        'hasHealthNote', 'xp', 'bestStreak', 'graceDaysUsedThisWeek',
+        'lastLevelUpCheck', 'soundEnabled', 'remindersEnabled',
+        'morningReminder', 'eveningReminder', 'preferredWorkoutDay',
+        'sevenHabitNudgeShown', 'onboardingComplete', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'firstName', 'lastName', 'lang', 'theme', 'fitnessLevel',
+        'hasHealthNote', 'xp', 'bestStreak', 'graceDaysUsedThisWeek',
+        'lastLevelUpCheck', 'soundEnabled', 'remindersEnabled',
+        'morningReminder', 'eveningReminder', 'preferredWorkoutDay',
+        'sevenHabitNudgeShown', 'onboardingComplete', 'createdAt', 'updatedAt'
+      ])
+      && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+      && data.firstName is string && data.firstName.size() <= 80
+      && data.lastName is string && data.lastName.size() <= 80
+      && data.lang in ['ar', 'en', 'fr']
+      && data.theme in ['light', 'dark']
+      && data.fitnessLevel in ['beginner', 'intermediate', 'advanced']
+      && data.hasHealthNote is bool
+      && data.xp is int && data.xp >= 0 && data.xp <= 10000000
+      && data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 10000
+      && data.graceDaysUsedThisWeek is int && data.graceDaysUsedThisWeek >= 0 && data.graceDaysUsedThisWeek <= 7
+      && isValidDateKey(data.lastLevelUpCheck)
+      && data.soundEnabled is bool
+      && data.remindersEnabled is bool
+      && isValidTimeKey(data.morningReminder)
+      && isValidTimeKey(data.eveningReminder)
+      && data.preferredWorkoutDay is string && data.preferredWorkoutDay.size() <= 40
+      && data.sevenHabitNudgeShown is bool
+      && data.onboardingComplete is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: UserSyncState
+    function isValidSyncState(data) {
+      return data.keys().hasAll([
+        'ownerId', 'habits', 'dailyNotes', 'sleepLogs',
+        'completedWorkoutIds', 'workoutLogs', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'habits', 'dailyNotes', 'sleepLogs',
+        'activeBedtimeAt', 'completedWorkoutIds', 'workoutLogs',
+        'pausedSession', 'streakBrokenBannerDismissedForDate', 'updatedAt'
+      ])
+      && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+      && data.habits is list && data.habits.size() <= 30
+      && (data.habits.size() == 0 || data.habits[0] is map)
+      && data.dailyNotes is map && data.dailyNotes.size() <= 400
+      && data.sleepLogs is map && data.sleepLogs.size() <= 400
+      && (!('activeBedtimeAt' in data) || data.activeBedtimeAt == null || (data.activeBedtimeAt is int && data.activeBedtimeAt > 0))
+      && data.completedWorkoutIds is list && data.completedWorkoutIds.size() <= 12
+      && (data.completedWorkoutIds.size() == 0 || data.completedWorkoutIds[0] is string)
+      && data.workoutLogs is list && data.workoutLogs.size() <= 200
+      && (data.workoutLogs.size() == 0 || data.workoutLogs[0] is map)
+      && (!('pausedSession' in data) || data.pausedSession == null || data.pausedSession is map)
+      && (!('streakBrokenBannerDismissedForDate' in data) || data.streakBrokenBannerDismissedForDate == null || isValidDateKey(data.streakBrokenBannerDismissedForDate))
+      && data.updatedAt is timestamp;
+    }
+
+    // /users/{userId}: strictly owner-only private profile & settings
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'firstName', 'lastName', 'lang', 'theme', 'fitnessLevel',
+          'hasHealthNote', 'xp', 'bestStreak', 'graceDaysUsedThisWeek',
+          'lastLevelUpCheck', 'soundEnabled', 'remindersEnabled',
+          'morningReminder', 'eveningReminder', 'preferredWorkoutDay',
+          'sevenHabitNudgeShown', 'onboardingComplete', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // /users/{userId}/sync/{docId}: Master Gate checks parent exists & owner matches
+      match /sync/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'state' && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'state'
+          && isOwner(userId)
+          && isValidSyncState(incoming())
+          && incoming().updatedAt == request.time
+          && (exists(/databases/$(database)/documents/users/$(userId)) || existsAfter(/databases/$(database)/documents/users/$(userId)));
+        allow update: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'state'
+          && isOwner(userId)
+          && isValidSyncState(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'habits', 'dailyNotes', 'sleepLogs', 'activeBedtimeAt',
+            'completedWorkoutIds', 'workoutLogs', 'pausedSession',
+            'streakBrokenBannerDismissedForDate', 'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isValidId(userId) && isValidId(docId) && docId == 'state' && isOwner(userId);
+      }
+    }
+  }
+}

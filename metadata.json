@@ -1,0 +1,6 @@
+{
+  "name": "التزم — نظام رسائل الحالات",
+  "description": "إعادة تصميم حديثة وهادئة لرسائل الحالات في تطبيق التزم لمتابعة العادات والحصص الرياضية، مع معاينة حيّة وتفاعلية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

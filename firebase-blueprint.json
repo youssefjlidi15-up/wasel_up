@@ -1,0 +1,203 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile, preferences, and streak metadata for Iltizem. Strictly owner-only.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner. Immutable."
+        },
+        "firstName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "User first name."
+        },
+        "lastName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "User last name."
+        },
+        "lang": {
+          "type": "string",
+          "enum": ["ar", "en", "fr"],
+          "description": "Preferred UI language."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "description": "Preferred color theme."
+        },
+        "fitnessLevel": {
+          "type": "string",
+          "enum": ["beginner", "intermediate", "advanced"],
+          "description": "Current bodyweight training level."
+        },
+        "hasHealthNote": {
+          "type": "boolean",
+          "description": "Whether user flagged a health or injury note."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Total accumulated experience points."
+        },
+        "bestStreak": {
+          "type": "integer",
+          "description": "Best recorded streak in days."
+        },
+        "graceDaysUsedThisWeek": {
+          "type": "integer",
+          "description": "Number of weekly grace days used (0 or 1)."
+        },
+        "lastLevelUpCheck": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO date string of last bi-weekly fitness check."
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Workout timer Web Audio cues enabled."
+        },
+        "remindersEnabled": {
+          "type": "boolean",
+          "description": "Minimal reminders enabled."
+        },
+        "morningReminder": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{2}:\\d{2}$",
+          "description": "Morning reminder time (HH:MM)."
+        },
+        "eveningReminder": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{2}:\\d{2}$",
+          "description": "Evening reminder time (HH:MM)."
+        },
+        "preferredWorkoutDay": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Preferred primary workout weekday label."
+        },
+        "sevenHabitNudgeShown": {
+          "type": "boolean",
+          "description": "Whether the once-only >7 habits gentle nudge was shown."
+        },
+        "onboardingComplete": {
+          "type": "boolean",
+          "description": "Whether onboarding flow was completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created. Immutable."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "firstName",
+        "lastName",
+        "lang",
+        "theme",
+        "fitnessLevel",
+        "hasHealthNote",
+        "xp",
+        "bestStreak",
+        "graceDaysUsedThisWeek",
+        "lastLevelUpCheck",
+        "soundEnabled",
+        "remindersEnabled",
+        "morningReminder",
+        "eveningReminder",
+        "preferredWorkoutDay",
+        "sevenHabitNudgeShown",
+        "onboardingComplete",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserSyncState": {
+      "title": "UserSyncState",
+      "description": "Owner-only synced habit history, daily notes, sleep logs, active bedtime timestamp, and workout logs.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner. Immutable."
+        },
+        "habits": {
+          "type": "array",
+          "description": "Bounded list of up to 30 user habits with completion history maps."
+        },
+        "dailyNotes": {
+          "type": "object",
+          "description": "Map of YYYY-MM-DD to short daily reflection note."
+        },
+        "sleepLogs": {
+          "type": "object",
+          "description": "Map of YYYY-MM-DD to SleepLog objects."
+        },
+        "activeBedtimeAt": {
+          "type": "integer",
+          "description": "Epoch milliseconds when user tapped In bed now, or null."
+        },
+        "completedWorkoutIds": {
+          "type": "array",
+          "description": "Bounded list of workout IDs completed this week (max 12)."
+        },
+        "workoutLogs": {
+          "type": "array",
+          "description": "Bounded list of recent workout completion logs (max 200)."
+        },
+        "pausedSession": {
+          "type": "object",
+          "description": "Currently paused workout session object or null."
+        },
+        "streakBrokenBannerDismissedForDate": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Date key for which streak reset banner was dismissed, or null."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last sync update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "habits",
+        "dailyNotes",
+        "sleepLogs",
+        "completedWorkoutIds",
+        "workoutLogs",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile and preferences document, strictly readable and writable only by the authenticated owner."
+    },
+    "/users/{userId}/sync/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserSyncState"
+      },
+      "description": "Synced habits, notes, sleep logs, and workout progress under the owner's profile (single document docId='state')."
+    }
+  }
+}
